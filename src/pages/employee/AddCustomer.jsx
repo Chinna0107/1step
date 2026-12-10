@@ -105,6 +105,9 @@ export default function AddCustomer() {
   const [showForm, setShowForm]     = useState(false)
   const [fraudAlert, setFraudAlert] = useState(null)
   const [checkingFraud, setCheckingFraud] = useState(false)
+  const [phoneDup, setPhoneDup] = useState(null)
+  const [panDup, setPanDup] = useState(null)
+  const [checkingDup, setCheckingDup] = useState(false)
 
   useEffect(() => {
     const pendingName = localStorage.getItem('pendingCustomerName')
@@ -129,12 +132,44 @@ export default function AddCustomer() {
     setCheckingFraud(false)
   }, [])
 
+  const checkDuplicate = useCallback(async (phoneVal, panVal) => {
+    const validPhone = /^\d{10}$/.test(phoneVal)
+    const validPan = /^[A-Z]{5}[0-9]{4}[A-Z]$/.test(panVal)
+    if (!validPhone) setPhoneDup(null)
+    if (!validPan) setPanDup(null)
+    if (!validPhone && !validPan) return
+
+    setCheckingDup(true)
+    try {
+      const params = new URLSearchParams()
+      if (validPhone) params.set('phone', phoneVal)
+      if (validPan) params.set('pan', panVal)
+      const r = await api(`/customers/check-duplicate?${params.toString()}`, {
+        headers: { Authorization: `Bearer ${getTokenByRole('employee') || getTokenByRole('admin')}` }
+      })
+      if (validPhone) setPhoneDup(r.phoneExists ? r.phoneCustomer : null)
+      if (validPan) setPanDup(r.panExists ? r.panCustomer : null)
+    } catch {
+      if (validPhone) setPhoneDup(null)
+      if (validPan) setPanDup(null)
+    }
+    setCheckingDup(false)
+  }, [])
+
+  const isPhoneValid = /^\d{10}$/.test(form.phone)
+  const isPanValid = /^[A-Z]{5}[0-9]{4}[A-Z]$/.test(form.pan)
+  const isBlocked = Boolean(fraudAlert || phoneDup || panDup)
+  const canShowNextColumns = isPhoneValid && isPanValid && !checkingFraud && !checkingDup && !isBlocked
+
   const handleSubmit = async e => {
     e.preventDefault()
-    if (fraudAlert) return
+    if (isBlocked || !canShowNextColumns) return
     const ok = await submitCustomer(form)
     if (ok) {
       setForm({ ...empty, branch })
+      setPhoneDup(null)
+      setPanDup(null)
+      setFraudAlert(null)
       setShowForm(false)
       refetch()
     }
@@ -186,17 +221,9 @@ export default function AddCustomer() {
                   </div>
                 </div>
 
-                {/* ── Personal Info ── */}
-                <div style={{ fontSize: 12, fontWeight: 700, color: '#0d1f3d', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 12 }}>Personal Information</div>
+                {/* ── Verification: Phone & PAN ── */}
+                <div style={{ fontSize: 12, fontWeight: 700, color: '#0d1f3d', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 12 }}>Phone &amp; PAN Verification</div>
                 <div className="dash-form-grid" style={{ marginBottom: 20 }}>
-                  <div className="dash-form-group">
-                    <label>Full Name *</label>
-                    <input required placeholder="Customer full name" value={form.name} onChange={e => set('name', e.target.value)} />
-                  </div>
-                  <div className="dash-form-group">
-                    <label>Email *</label>
-                    <input required type="email" placeholder="customer@email.com" value={form.email} onChange={e => set('email', e.target.value)} />
-                  </div>
                   <div className="dash-form-group">
                     <label>Phone *</label>
                     <input required placeholder="10-digit phone" maxLength={10} value={form.phone}
@@ -204,8 +231,9 @@ export default function AddCustomer() {
                         const v = e.target.value.replace(/\D/g, '').slice(0, 10)
                         set('phone', v)
                         checkFraud(v)
+                        checkDuplicate(v, form.pan)
                       }} />
-                    {checkingFraud && <span style={{ fontSize: 11, color: '#9ca3af' }}>Checking fraud list...</span>}
+                    {(checkingFraud || checkingDup) && <span style={{ fontSize: 11, color: '#9ca3af' }}>Checking...</span>}
                     {fraudAlert && (
                       <div style={{ marginTop: 8, background: '#fee2e2', border: '2px solid #fca5a5', borderRadius: 10, padding: '10px 14px' }}>
                         <div style={{ fontWeight: 900, color: '#dc2626', fontSize: 14 }}>🚨 FRAUD ALERT — Onboarding Blocked</div>
@@ -216,14 +244,59 @@ export default function AddCustomer() {
                         </div>
                       </div>
                     )}
+                    {phoneDup && (
+                      <div style={{ marginTop: 8, background: '#fee2e2', border: '2px solid #fca5a5', borderRadius: 10, padding: '10px 14px' }}>
+                        <div style={{ fontWeight: 900, color: '#dc2626', fontSize: 13 }}>⛔ Mobile Number Already Exists — Blocked</div>
+                        <div style={{ fontSize: 12, color: '#7f1d1d', marginTop: 4 }}>
+                          <strong>Customer:</strong> {phoneDup.name} &nbsp;|&nbsp;
+                          <strong>Branch:</strong> {phoneDup.branch || '—'} &nbsp;|&nbsp;
+                          <strong>Status:</strong> {phoneDup.status}
+                        </div>
+                      </div>
+                    )}
                   </div>
                   <div className="dash-form-group">
                     <label>PAN Number *</label>
                     <input required placeholder="ABCDE1234F" maxLength={10} value={form.pan}
-                      onChange={e => set('pan', e.target.value.toUpperCase())} />
+                      onChange={e => {
+                        const v = e.target.value.toUpperCase()
+                        set('pan', v)
+                        checkDuplicate(form.phone, v)
+                      }} />
                     {form.pan && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(form.pan) && (
                       <span className="dash-field-hint" style={{ color: '#dc2626', fontSize: 11 }}>Format: ABCDE1234F</span>
                     )}
+                    {panDup && (
+                      <div style={{ marginTop: 8, background: '#fee2e2', border: '2px solid #fca5a5', borderRadius: 10, padding: '10px 14px' }}>
+                        <div style={{ fontWeight: 900, color: '#dc2626', fontSize: 13 }}>⛔ PAN Number Already Exists — Blocked</div>
+                        <div style={{ fontSize: 12, color: '#7f1d1d', marginTop: 4 }}>
+                          <strong>Customer:</strong> {panDup.name} &nbsp;|&nbsp;
+                          <strong>Branch:</strong> {panDup.branch || '—'} &nbsp;|&nbsp;
+                          <strong>Status:</strong> {panDup.status}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {!canShowNextColumns && !isBlocked && (
+                  <div style={{ background: '#f8fafc', border: '1px dashed #cbd5e1', borderRadius: 10, padding: '14px 16px', fontSize: 13, color: '#475569', marginBottom: 16 }}>
+                    Enter a valid 10-digit <strong>Phone</strong> and <strong>PAN Number</strong> to continue to the remaining customer details.
+                  </div>
+                )}
+
+                {canShowNextColumns && (
+                  <>
+                {/* ── Personal Info ── */}
+                <div style={{ fontSize: 12, fontWeight: 700, color: '#0d1f3d', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 12 }}>Personal Information</div>
+                <div className="dash-form-grid" style={{ marginBottom: 20 }}>
+                  <div className="dash-form-group">
+                    <label>Full Name *</label>
+                    <input required placeholder="Customer full name" value={form.name} onChange={e => set('name', e.target.value)} />
+                  </div>
+                  <div className="dash-form-group">
+                    <label>Email *</label>
+                    <input required type="email" placeholder="customer@email.com" value={form.email} onChange={e => set('email', e.target.value)} />
                   </div>
                   <div className="dash-form-group">
                     <label>Aadhar Number *</label>
@@ -334,10 +407,12 @@ export default function AddCustomer() {
                     Cancel
                   </button>
                   <button type="submit" className="dash-btn dash-btn-primary"
-                    disabled={loading || !!fraudAlert || (form.pan && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(form.pan)) || (form.referral_phone && !/^\d{10}$/.test(form.referral_phone))}>
+                    disabled={loading || isBlocked || (form.pan && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(form.pan)) || (form.referral_phone && !/^\d{10}$/.test(form.referral_phone))}>
                     {loading ? 'Submitting...' : '📤 Submit for Approval'}
                   </button>
                 </div>
+                  </>
+                )}
               </form>
             </div>
           </div>

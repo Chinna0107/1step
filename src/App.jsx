@@ -79,6 +79,7 @@ import AdminSidebar from './components/admin/AdminSidebar'
 import EmployeeNotifications from './pages/employee/Notifications'
 import AdminNotifications from './pages/admin/Notifications'
 import SuperAdminBillDueDates from './pages/superadmin/BillDueDates'
+import SuperAdminCibilRepairs from './pages/superadmin/CibilRepairs'
 import AdminBillDueDates from './pages/admin/BillDueDates'
 import EmployeeBillDueDates from './pages/employee/BillDueDates'
 
@@ -158,6 +159,7 @@ export default function App() {
         <Route path="/superadmin/customers"  element={<SuperAdminRoute><SuperAdminCustomers /></SuperAdminRoute>} />
         <Route path="/superadmin/security"   element={<SuperAdminRoute><Security /></SuperAdminRoute>} />
         <Route path="/superadmin/bill-due-dates" element={<SuperAdminRoute><SuperAdminBillDueDates /></SuperAdminRoute>} />
+        <Route path="/superadmin/cibil-repairs" element={<SuperAdminRoute><SuperAdminCibilRepairs /></SuperAdminRoute>} />
         {/* <Route path="/admin/profile"          element={<AdminRoute><Profile Sidebar={AdminSidebar} isAdmin={true} /></AdminRoute>} /> */}
         <Route path="/superadmin/fraud"         element={<SuperAdminRoute><FraudList /></SuperAdminRoute>} />
         <Route path="/superadmin/pending"        element={<SuperAdminRoute><PendingList /></SuperAdminRoute>} />

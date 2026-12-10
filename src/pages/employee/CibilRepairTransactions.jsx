@@ -53,6 +53,16 @@ export default function CibilRepairTransactions() {
   const [viewFiles, setViewFiles] = useState({ noc: null, middle_report: null, final_report: null })
   const [uploading, setUploading] = useState(false)
   const [finalScore, setFinalScore] = useState('')
+  const [reportStatus, setReportStatus] = useState('')
+  const [addingStatus, setAddingStatus] = useState(false)
+  const [editingStatusIdx, setEditingStatusIdx] = useState(null)
+  const [editingStatusText, setEditingStatusText] = useState('')
+  const [toast, setToast] = useState(null)
+
+  const showToast = (message, type = 'success') => {
+    setToast({ message, type })
+    setTimeout(() => setToast(null), 3000)
+  }
 
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
 
@@ -229,6 +239,10 @@ export default function CibilRepairTransactions() {
       setViewFiles({ noc: [], middle_report: [], final_report: [] })
       setPayForm({ amount: '', received_mode: '' })
       setFinalScore(viewRepair.final_score || '')
+      setReportStatus('')
+      setAddingStatus(false)
+      setEditingStatusIdx(null)
+      setEditingStatusText('')
       api(`/master/transactions?customer_id=${viewRepair.customer_id}`, { headers: auth() })
         .then(d => setRepairTxns(Array.isArray(d) ? d : []))
         .catch(() => setRepairTxns([]))
@@ -249,12 +263,75 @@ export default function CibilRepairTransactions() {
       if (!res.ok) throw new Error(data.error);
       setViewRepair(data.repair);
       setHistory(prev => prev.map(h => h.id === data.repair.id ? data.repair : h));
-      alert('Final score updated successfully!');
+      showToast('Final score updated successfully!');
     } catch (e) {
-      alert('Failed to update final score: ' + e.message);
+      showToast('Failed to update final score: ' + e.message, 'error');
     } finally {
       setUploading(false);
     }
+  };
+
+  const parseStatusSteps = (raw) => {
+    if (!raw) return [];
+    if (Array.isArray(raw)) return raw;
+    if (typeof raw === 'string' && raw.trim().startsWith('[')) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+      } catch (e) {}
+    }
+    return [{ text: String(raw), date: null }];
+  };
+
+  const saveStatusSteps = async (steps, successMsg = 'Report status updated successfully!') => {
+    setUploading(true);
+    try {
+      const token = getTokenByRole('employee') || getTokenByRole('admin');
+      const res = await fetch(`${config.API_URL}/cibil-repairs/${viewRepair.id}/report-status`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ report_status: JSON.stringify(steps) })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      setViewRepair(data.repair);
+      setHistory(prev => prev.map(h => h.id === data.repair.id ? data.repair : h));
+      showToast(successMsg);
+      return true;
+    } catch (e) {
+      showToast('Failed to update report status: ' + e.message, 'error');
+      return false;
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleAddStatusStep = async () => {
+    if (!reportStatus.trim()) return;
+    const current = parseStatusSteps(viewRepair.report_status);
+    const next = [...current, { text: reportStatus.trim(), date: new Date().toISOString() }];
+    const ok = await saveStatusSteps(next, 'Status step added successfully!');
+    if (ok) {
+      setReportStatus('');
+      setAddingStatus(false);
+    }
+  };
+
+  const handleSaveEditStatusStep = async (idx) => {
+    if (!editingStatusText.trim()) return;
+    const current = parseStatusSteps(viewRepair.report_status);
+    const next = current.map((s, i) => i === idx ? { ...s, text: editingStatusText.trim(), date: s.date || new Date().toISOString() } : s);
+    const ok = await saveStatusSteps(next, 'Status step updated successfully!');
+    if (ok) {
+      setEditingStatusIdx(null);
+      setEditingStatusText('');
+    }
+  };
+
+  const handleDeleteStatusStep = async (idx) => {
+    const current = parseStatusSteps(viewRepair.report_status);
+    const next = current.filter((_, i) => i !== idx);
+    await saveStatusSteps(next, 'Status step deleted!');
   };
 
   const handleToggleStatus = async () => {
@@ -272,7 +349,7 @@ export default function CibilRepairTransactions() {
       setViewRepair(data.repair);
       setHistory(prev => prev.map(h => h.id === data.repair.id ? data.repair : h));
     } catch (e) {
-      alert('Failed to update status: ' + e.message);
+      showToast('Failed to update status: ' + e.message, 'error');
     } finally {
       setUploading(false);
     }
@@ -347,7 +424,7 @@ export default function CibilRepairTransactions() {
       setViewRepair(data.repair);
       setHistory(prev => prev.map(h => h.id === data.repair.id ? data.repair : h));
     } catch (e) {
-      alert('Failed to replace document: ' + e.message);
+      showToast('Failed to replace document: ' + e.message, 'error');
     } finally {
       setUploading(false);
     }
@@ -367,7 +444,7 @@ export default function CibilRepairTransactions() {
       setViewRepair(data.repair);
       setHistory(prev => prev.map(h => h.id === data.repair.id ? data.repair : h));
     } catch (e) {
-      alert('Failed to delete document: ' + e.message);
+      showToast('Failed to delete document: ' + e.message, 'error');
     } finally {
       setUploading(false);
     }
@@ -380,7 +457,7 @@ export default function CibilRepairTransactions() {
     const finalFiles = (viewFiles.final_report || []).filter(Boolean);
 
     if (nocFiles.length === 0 && middleFiles.length === 0 && finalFiles.length === 0) {
-      return alert('Please select at least one file to upload.')
+      return showToast('Please select at least one file to upload.', 'error')
     }
     
     setUploading(true)
@@ -402,16 +479,16 @@ export default function CibilRepairTransactions() {
       setViewRepair(data.repair)
       setHistory(h => h.map(x => x.id === data.repair.id ? data.repair : x))
       setViewFiles({ noc: null, middle_report: null, final_report: null })
-      alert('Documents uploaded successfully!')
+      showToast('Documents uploaded successfully!')
     } catch (err) {
-      alert(err.message)
+      showToast(err.message, 'error')
     }
     setUploading(false)
   }
 
   const handlePayment = async (e) => {
     e.preventDefault()
-    if (!payForm.amount || !payForm.received_mode) return alert('Please enter amount and receive mode')
+    if (!payForm.amount || !payForm.received_mode) return showToast('Please enter amount and receive mode', 'error')
     
     setUploading(true)
     try {
@@ -445,9 +522,9 @@ export default function CibilRepairTransactions() {
           .catch(()=>{})
       }
       
-      alert('Payment processed successfully!')
+      showToast('Payment processed successfully!')
     } catch (err) {
-      alert(err.message)
+      showToast(err.message, 'error')
     }
     setUploading(false)
   }
@@ -1015,6 +1092,86 @@ export default function CibilRepairTransactions() {
                       className="dash-btn dash-btn-primary" style={{ width: '100%', marginTop: 16, padding: '10px' }}>
                       {uploading ? 'Uploading...' : 'Save Documents'}
                     </button>
+
+                    <div style={{ marginTop: 20, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 16 }}>
+                      <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 12, color: '#0d1f3d' }}>Report Status</div>
+                      {(() => {
+                        const steps = parseStatusSteps(viewRepair.report_status);
+                        return (
+                          <>
+                            {steps.length > 0 ? (
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 12 }}>
+                                {steps.map((step, i) => (
+                                  <div key={i} style={{ background: '#f8fafc', padding: '8px 12px', borderRadius: 8, border: '1px solid #e2e8f0' }}>
+                                    {editingStatusIdx === i ? (
+                                      <div>
+                                        <textarea
+                                          rows={2}
+                                          value={editingStatusText}
+                                          onChange={e => setEditingStatusText(e.target.value)}
+                                          style={{ width: '100%', padding: '6px 10px', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: 13, resize: 'vertical', boxSizing: 'border-box' }}
+                                        />
+                                        <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
+                                          <button type="button" onClick={() => handleSaveEditStatusStep(i)} disabled={uploading || !editingStatusText.trim()} className="dash-btn dash-btn-primary" style={{ padding: '4px 12px', fontSize: 11 }}>
+                                            {uploading ? '...' : 'Save'}
+                                          </button>
+                                          <button type="button" onClick={() => { setEditingStatusIdx(null); setEditingStatusText(''); }} className="dash-btn" style={{ padding: '4px 12px', fontSize: 11, background: '#e2e8f0', color: '#0f172a' }}>
+                                            Cancel
+                                          </button>
+                                        </div>
+                                      </div>
+                                    ) : (
+                                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                                        <div>
+                                          <div style={{ fontSize: 13, color: '#0f172a', fontWeight: 600, whiteSpace: 'pre-wrap' }}>{step.text}</div>
+                                          {step.date && (
+                                            <div style={{ fontSize: 10, color: '#64748b', marginTop: 2 }}>{new Date(step.date).toLocaleDateString('en-IN')}</div>
+                                          )}
+                                        </div>
+                                        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexShrink: 0 }}>
+                                          <span onClick={() => { setEditingStatusIdx(i); setEditingStatusText(step.text); }} style={{ cursor: 'pointer', fontSize: 14 }} title="Edit Status">✏️</span>
+                                          <span onClick={() => handleDeleteStatusStep(i)} style={{ cursor: 'pointer', fontSize: 14 }} title="Delete Status">🗑️</span>
+                                        </div>
+                                      </div>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                            ) : (
+                              <div style={{ fontSize: 12, color: '#9ca3af', fontWeight: 600, marginBottom: 12 }}>No status added</div>
+                            )}
+
+                            {addingStatus ? (
+                              <div style={{ marginTop: 8 }}>
+                                <textarea
+                                  rows={2}
+                                  placeholder="Write status step..."
+                                  value={reportStatus}
+                                  onChange={e => setReportStatus(e.target.value)}
+                                  style={{ width: '100%', padding: '8px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13, resize: 'vertical', boxSizing: 'border-box' }}
+                                />
+                                <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                                  <button type="button" onClick={handleAddStatusStep} disabled={uploading || !reportStatus.trim()} className="dash-btn dash-btn-primary" style={{ flex: 1, padding: '8px' }}>
+                                    {uploading ? 'Saving...' : 'Save Status'}
+                                  </button>
+                                  <button type="button" onClick={() => { setAddingStatus(false); setReportStatus(''); }} className="dash-btn" style={{ padding: '8px 14px', background: '#e2e8f0', color: '#0f172a' }}>
+                                    Cancel
+                                  </button>
+                                </div>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setAddingStatus(true)}
+                                style={{ background: 'transparent', border: '1px dashed #9ca3af', color: '#475569', padding: '6px 12px', borderRadius: 6, fontSize: 11, fontWeight: 700, width: '100%', cursor: 'pointer' }}
+                              >
+                                ➕ Add Status
+                              </button>
+                            )}
+                          </>
+                        );
+                      })()}
+                    </div>
                   </div>
                 </div>
 
@@ -1024,6 +1181,16 @@ export default function CibilRepairTransactions() {
         )}
 
       </div>
+      {toast && (
+        <div style={{
+          position: 'fixed', top: 20, right: 20, zIndex: 9999,
+          background: toast.type === 'error' ? '#dc2626' : '#059669',
+          color: '#fff', padding: '12px 18px', borderRadius: 10,
+          fontSize: 13, fontWeight: 700, boxShadow: '0 10px 25px rgba(0,0,0,0.2)'
+        }}>
+          {toast.message}
+        </div>
+      )}
     </div>
   )
 }

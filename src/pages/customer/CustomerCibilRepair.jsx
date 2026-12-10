@@ -156,6 +156,38 @@ export default function CustomerCibilRepair() {
                         <DocButtonList label="Final Report" urls={repair.final_report_url} onOpen={openDocument} />
                       </div>
                     </div>
+
+                    {(() => {
+                      const raw = repair.report_status;
+                      let steps = [];
+                      if (raw) {
+                        if (Array.isArray(raw)) steps = raw;
+                        else if (typeof raw === 'string' && raw.trim().startsWith('[')) {
+                          try {
+                            const parsed = JSON.parse(raw);
+                            if (Array.isArray(parsed)) steps = parsed;
+                          } catch (e) { steps = [{ text: String(raw), date: null }]; }
+                        } else {
+                          steps = [{ text: String(raw), date: null }];
+                        }
+                      }
+                      if (steps.length === 0) return null;
+                      return (
+                        <div style={{ borderTop: '1px solid #f1f5f9', paddingTop: 16, marginTop: 16 }}>
+                          <h4 style={{ fontSize: 13, color: '#0f172a', marginBottom: 10 }}>Report Status</h4>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                            {steps.map((step, i) => (
+                              <div key={i} style={{ background: '#f8fafc', padding: '8px 12px', borderRadius: 8, border: '1px solid #e2e8f0' }}>
+                                <div style={{ fontSize: 13, color: '#0f172a', fontWeight: 600, whiteSpace: 'pre-wrap' }}>{step.text}</div>
+                                {step.date && (
+                                  <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>{new Date(step.date).toLocaleDateString('en-IN')}</div>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </div>
                 </div>
               ))}

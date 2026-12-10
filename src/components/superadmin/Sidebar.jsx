@@ -44,6 +44,7 @@ const NAV = [
     group: 'Reports',
     items: [
       { to: '/superadmin/customers',    icon: <MdPeople />,       label: 'Customers (All)' },
+      { to: '/superadmin/cibil-repairs', icon: <MdAssessment />,  label: 'CIBIL Repairs' },
       { to: '/superadmin/pending',       icon: <MdAccountBalance />, label: 'Pending Balance' },
       { to: '/superadmin/fraud',         icon: <MdGppBad />,       label: 'Fraud List' },
       { to: '/superadmin/reports',      icon: <MdAssessment />,   label: 'Reports & Downloads' },
