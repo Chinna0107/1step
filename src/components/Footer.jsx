@@ -66,7 +66,12 @@ export default function Footer() {
     // Get or create a persistent visitor ID (survives refreshes, not new browsers)
     let vid = localStorage.getItem('ms_visitor_id')
     if (!vid) {
-      vid = crypto.randomUUID()
+      vid = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+            const r = (Math.random() * 16) | 0
+            return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16)
+          })
       localStorage.setItem('ms_visitor_id', vid)
     }
     // Only counts once per unique visitor per day — backend ignores duplicates

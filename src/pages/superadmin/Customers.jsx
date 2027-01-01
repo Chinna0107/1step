@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import Sidebar from '../../components/superadmin/Sidebar'
 import { api } from '../../utils/api'
+import config from '../../config'
 import { getTokenByRole } from '../../utils/tokenUtils'
 import { useBranches } from '../../hooks/useSuperAdmin'
 import { useSuperAdminCustomers } from '../../hooks/useLeads'
@@ -83,7 +84,7 @@ export default function SuperAdminCustomers() {
       const url = `/customers/export/${format}?${params.toString()}`
       
       // Use config.API_URL for proper URL construction
-      const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:3000'
+      const apiUrl = config.API_URL
       const fullUrl = `${apiUrl}${url}`
       
       console.log(`Requesting export: ${fullUrl}`)
